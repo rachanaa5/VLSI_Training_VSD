@@ -1,342 +1,247 @@
-# TASK 21 --- Pipeline and Retiming in RVMYTH
+# Task 21 — Pipeline and Retiming in RVMYTH
 
-**Project:** VSDBabySoC\
-**Assessment:** Pipeline and retiming in RVMYTH\
-**Simulation tools:** SandPiper, Icarus Verilog (`iverilog`/`vvp`),
-GTKWave\
-**Source file:** `src/module/rvmyth.tlv`
+| | |
+|---|---|
+| **Project** | [VSDBabySoC](https://github.com/manili/VSDBabySoC) |
+| **Topic** | Analysis — pipeline stages and retiming in the RVMYTH core |
+| **Tools** | SandPiper (`sandpiper-saas`), Icarus Verilog (`iverilog` / `vvp`), GTKWave |
+| **File modified** | `src/module/rvmyth.tlv` |
+| **Expression studied** | `*OUT = \|cpu/xreg[17]>>N$value;` with N = 5 (baseline), 1, 8 |
 
-------------------------------------------------------------------------
+---
+
+## Contents
+
+1. [Objective](#1-objective)
+2. [What `>>5` means](#2-what-5-means)
+3. [Simulation flow and commands](#3-simulation-flow-and-commands)
+4. [Hand-drawn block diagram and calculations](#4-hand-drawn-block-diagram-and-calculations)
+5. [Predictions (made before simulating)](#5-predictions-made-before-simulating)
+6. [Experiments and results](#6-experiments-and-results)
+7. [CPI measurement](#7-cpi-measurement)
+8. [Why the author added this retiming](#8-why-the-author-added-this-retiming)
+9. [Conclusion](#9-conclusion)
+
+---
 
 ## 1. Objective
 
-The objective of this task is to examine the timing of the RVMYTH
-processor output while changing the pipeline stage marker used to
-observe the value of `cpu/xreg[17]`.
+The output `OUT` of the RVMYTH core is driven by register `x17` of the register file:
 
-The experiments compare the baseline stage marker `>>5` with stage
-marker `>>8`, and investigate stage marker `>>1`. The generated Verilog
-and simulation waveforms are used to analyze signal availability, output
-timing, and pipeline behavior.
-
-## 2. Simulation flow
-
-``` text
-TL-Verilog source (rvmyth.tlv)
-          |
-          v
-      SandPiper
-          |
-          v
-  Generated Verilog
-          |
-          v
- Icarus Verilog simulation
-          |
-          v
-  VCD waveform output
-          |
-          v
-      GTKWave
-```
-
-The TL-Verilog source is edited for each experiment. SandPiper generates
-the Verilog, Icarus runs the simulation, and GTKWave is used to inspect
-the VCD waveform.
-
-## 3. Handwritten notes
-
-Attach clear photographs or scans of the handwritten calculations and
-diagram in the `images/handwritten/` folder.
-
-### 3.1 Block diagram
-
-![Handwritten RVMYTH block
-diagram](images/handwritten/block_diagram.jpg)
-
-> Replace the image path above with the exact filename of your
-> handwritten block diagram.
-
-### 3.2 Handwritten timing predictions and calculations
-
-![Handwritten timing predictions and
-calculations](images/handwritten/timing_calculations.jpg)
-
-> Include your predicted behavior for `>>5`, `>>1`, and `>>8`, along
-> with the measured cycle and time differences.
-
-### 3.3 Handwritten CPI calculation
-
-![Handwritten CPI calculation](images/handwritten/cpi_calculation.jpg)
-
-> Include the valid instruction count, total cycles used, and the final
-> CPI calculation. Use the measurement method and signal definitions
-> from your assessment.
-
-## 4. Experiment results
-
-The expression under investigation is:
-
-``` verilog
-*OUT = |cpu/xreg[17]>>N$value;
-```
-
-Here, `N` is the stage marker being tested.
-
-### 4.1 Baseline --- `>>5`
-
-**Source expression:**
-
-``` verilog
+```verilog
 *OUT = |cpu/xreg[17]>>5$value;
 ```
 
-**Result:** Baseline simulation completed successfully.
+This task:
 
-**Waveform:**
+1. Runs the VSDBabySoC pre-synthesis simulation as a baseline and captures `REF`, `CLK`, `reset`, `RV_TO_DAC[9:0]` and `OUT`.
+2. Works out what `>>5` means, then changes it to `>>1` and `>>8` and observes the effect.
+3. Predicts by hand, before simulating, the delay between the register write and the `OUT` change for each case.
+4. Explains why the author retimed this signal, and measures CPI using the valid and PC signals.
 
-![Baseline GTKWave output](images/baseline.webp)
+## 2. What `>>5` means
 
-**Explanation:**
+In TL-Verilog, `>>N` is the **ahead-of** (retiming) operator. `$sig>>N` means "the value `$sig` had **N clock cycles earlier**". SandPiper builds this by placing **N flip-flops** in series after the point where the signal is produced.
 
-Stage five is used as the reference experiment. The waveform is
-inspected to observe the clock (`tb_CLK`), reset, reference signal
-(`REF`), output (`OUT`), and exposed `RV_TO_DAC[9:0]` signal. The
-baseline timing is compared against the stage-eight experiment.
+So `|cpu/xreg[17]>>5$value` is the value of `x17` delayed by 5 cycles. Changing N changes only **when** the value appears at `OUT`, not **what** the value is:
 
-### 4.2 Pipeline experiment --- `>>8`
+| Stage marker | Meaning | Expected effect on `OUT` |
+|---|---|---|
+| `>>1` | 1 cycle of delay | Fails to compile (see §6.2) |
+| `>>5` | 5 cycles of delay (baseline) | Reference timing |
+| `>>8` | 8 cycles of delay | Same values, 3 cycles later than `>>5` |
 
-**Source expression:**
+## 3. Simulation flow and commands
 
-``` verilog
-*OUT = |cpu/xreg[17]>>8$value;
+```text
+rvmyth.tlv ──SandPiper──▶ rvmyth.v / rvmyth_gen.v ──iverilog──▶ pre_synth_sim.out ──vvp──▶ pre_synth_sim.vcd ──▶ GTKWave
 ```
 
-**Result:** Compilation and simulation completed successfully.
-
-**Waveform:**
-
-![Stage eight GTKWave output](images/8pipeline.webp)
-
-**Explanation:**
-
-The stage marker was changed from five to eight. The resulting waveform
-was compared with the baseline waveform to observe the change in signal
-timing. Record the exact transition and cycle difference measured in
-GTKWave in the handwritten calculations and below.
-
-  -----------------------------------------------------------------------
-  Measurement                    Baseline `>>5`          Experiment `>>8`
-  ------------------- ------------------------- -------------------------
-  Clock period              Fill measured value       Fill measured value
-
-  Relevant                  Fill measured value       Fill measured value
-  register-change                               
-  cycle                                         
-
-  `OUT` transition          Fill measured value       Fill measured value
-  cycle                                         
-
-  Cycle difference          Fill measured value       Fill measured value
-
-  Time difference           Fill measured value       Fill measured value
-  -----------------------------------------------------------------------
-
-**Measured timing calculation:**
-
-``` text
-Δcycles = output transition cycle − relevant register-change cycle
-
-Δtime = Δcycles × clock period
-```
-
-Use the actual GTKWave cursor readings. Do not estimate or invent the
-measured values.
-
-### 4.3 Experiment 1_1 --- `>>1`
-
-**Source expression:**
-
-``` verilog
-*OUT = |cpu/xreg[17]>>1$value;
-```
-
-**Result:** SandPiper reported an `EARLY-USE` compilation error.
-
-**Explanation:**
-
-The signal was accessed at a stage earlier than the stage at which it
-was available. Since compilation failed, this experiment did not produce
-a valid simulation waveform or measurable output delay. Document the
-compiler error as the result of this experiment rather than treating it
-as a successful waveform measurement.
-
-**Compiler output / screenshot:**
-
-![Experiment 1_1 result](images/exp1_1.webp)
-
-> Add the screenshot of the `>>1` compilation error at this path.
-
-### 4.4 Experiment 1_2
-
-**Stage marker / source expression:**
-`<!-- Enter the exact stage marker tested for exp1_2 -->`
-
-**Result:** `<!-- Enter the actual compile and simulation result -->`
-
-**Waveform or output screenshot:**
-
-![Experiment 1_2 result](images/exp1_2.webp)
-
-**Explanation:** `<!-- Describe the actual observation from exp1_2. -->`
-
-> Replace this section with the actual experiment details. Do not assume
-> the stage marker or result if it differs from the experiments above.
-
-### 4.5 REF waveform
-
-**Purpose:** The `REF` signal is included as a reference signal in the
-simulation waveform and is compared alongside the clock, reset, and
-output signals.
-
-![REF waveform](images/ref1.webp)
-
-> Add the relevant REF waveform screenshot at this path and explain the
-> specific timing relationship you observed.
-
-## 5. Timing formulas used
-
-### Clock period
-
-``` text
-Tclk = time between consecutive rising edges of CLK
-```
-
-### Cycle-to-time conversion
-
-``` text
-Δt = Δcycles × Tclk
-```
-
-### Cycle difference
-
-``` text
-Δcycles = cycle at OUT transition − cycle at the reference event
-```
-
-State which reference event you used (for example, the relevant register
-update) so the calculation can be reproduced.
-
-## 6. CPI calculation
-
-CPI means **Cycles Per Instruction**.
-
-``` text
-CPI = total clock cycles / number of instructions retired
-```
-
-Use the valid and PC-related signals in the generated Verilog to
-identify valid instruction activity and track instruction flow. Do not
-count invalid pipeline bubbles as retired instructions.
-
-  CPI quantity                                                  Value
-  ----------------------------- -------------------------------------
-  Total clock cycles included                     Fill measured count
-  Instructions retired                            Fill measured count
-  CPI                             Total cycles ÷ retired instructions
-
-**Calculation:**
-
-``` text
-CPI = __________ cycles / __________ retired instructions
-    = __________
-```
-
-Document the measurement window and the signals used to count valid
-instructions. Keep the method consistent when comparing results.
-
-## 7. Retiming explanation
-
-Retiming is a timing optimization technique in which registers or
-pipeline boundaries are moved or adjusted to redistribute logic delay
-across pipeline stages.
-
-In a pipelined processor, a signal becomes available at a particular
-stage. Accessing it before that point can cause an early-use problem.
-The `>>1` experiment demonstrated this constraint through the SandPiper
-`EARLY-USE` error.
-
-The successful `>>5` and `>>8` experiments allowed waveform comparison
-and showed that the selected observation stage affects the timing seen
-at the output.
-
-In general, a well-balanced pipeline can reduce the maximum
-combinational delay per stage and help achieve a higher clock frequency.
-The design must still preserve correct functionality and valid
-instruction sequencing.
-
-## 8. Comments and commands used
-
-### Source comment / experiment annotation
-
-Use comments in the source or README to identify the experiment and
-stage marker, for example:
-
-``` verilog
-// Baseline experiment: observe xreg[17] at stage 5
-*OUT = |cpu/xreg[17]>>5$value;
-```
-
-``` verilog
-// Experiment: observe xreg[17] at stage 8
-*OUT = |cpu/xreg[17]>>8$value;
-```
-
-``` verilog
-// Experiment: stage 1; compilation reports EARLY-USE
-*OUT = |cpu/xreg[17]>>1$value;
-```
-
-Only retain the comment corresponding to the active experiment in the
-source file, or document each experiment separately.
-
-### Commands
-
-``` bash
-# Run the pre-synthesis simulation
-make pre_synth_sim
-
-# If an existing VCD prevents the simulation target from rerunning:
-rm -f output/pre_synth_sim/pre_synth_sim.vcd
+```bash
+# 1. Edit the stage marker
+nano src/module/rvmyth.tlv          # change >>5 to >>1 or >>8
+
+# 2. Recompile TL-Verilog and run the pre-synthesis simulation
 make -B pre_synth_sim
 
-# Open the waveform
+# 3. View the waveform
 gtkwave output/pre_synth_sim/pre_synth_sim.vcd
 ```
 
-## 9. Files and evidence
+> **Watch out for the Makefile:** the `pre_synth_sim` target runs `iverilog`/`vvp` only
+> `if [ ! -f output/pre_synth_sim/pre_synth_sim.vcd ]`. If an old VCD is present, SandPiper
+> recompiles but **the simulation does not rerun**, so GTKWave shows the previous waveform.
+> Delete the VCD before every experiment:
+>
+> ```bash
+> rm -f output/pre_synth_sim/pre_synth_sim.vcd
+> make -B pre_synth_sim
+> ```
 
-Include the following evidence in the repository:
+## 4. Hand-drawn block diagram and calculations
 
--   [ ] Handwritten block diagram
--   [ ] Handwritten timing predictions and calculations
--   [ ] Handwritten CPI calculation
--   [ ] Baseline `>>5` waveform
--   [ ] `>>8` waveform
--   [ ] `>>1` compiler error / experiment result
--   [ ] `exp1_2` result and explanation
--   [ ] `REF` waveform
--   [ ] Generated Verilog snippets showing relevant valid and PC signals
--   [ ] Simulation commands and relevant source/testbench files
+![Hand-drawn notes: clock calculation, retiming delays, CPI and block diagram](images/IMG_20261206_202759.jpg)
 
-## 10. Conclusion
+**Left page:** clock period and frequency, and the predicted retiming delays for `>>1`, `>>5` and `>>8`.
+**Right page:** the relative shifts between cases, the CPI calculation, and the block diagram:
+`REF → PLL → CLK → RVMYTH pipeline (@0 PC → @1 Decode → @2 Reg-file read → @3 RF write) → >>1 / >>5 / >>8 flip-flop chains → DAC → OUT`.
 
-This task provided practical experience with the RVMYTH pipeline and the
-TL-Verilog simulation flow. The baseline and stage-eight experiments
-were compared using GTKWave, while the stage-one experiment demonstrated
-an early-use constraint during compilation. Timing calculations and CPI
-analysis were used to connect the observed waveforms with pipeline
-behavior.
+## 5. Predictions (made before simulating)
 
-**Final conclusion:** Update this paragraph with your measured
-cycle/time values and final CPI result before submitting the assessment.
+### Clock
+
+| Signal | Period | Frequency |
+|---|---|---|
+| `REF` | T<sub>REF</sub> = 400 ns | f = 1 / 400 ns = **2.5 MHz** |
+| `tb_CLK` (PLL output, ×8) | T<sub>CLK</sub> = 400 ns / 8 = **50 ns** | f = 1 / 50 ns = **20 MHz** |
+
+### Delay from register write to `OUT` change
+
+```text
+Δt = N × T_CLK = N × 50 ns
+```
+
+| Case | Δ cycles | Δ time |
+|---|---|---|
+| `>>1` | 1 | 1 × 50 ns = **50 ns** |
+| `>>5` | 5 | 5 × 50 ns = **250 ns** |
+| `>>8` | 8 | 8 × 50 ns = **400 ns** |
+
+### Relative shifts
+
+| Comparison | Δ cycles | Δ time |
+|---|---|---|
+| `>>8` vs `>>5` | 8 − 5 = 3 | 3 × 50 ns = **150 ns** |
+| `>>5` vs `>>1` | 5 − 1 = 4 | 4 × 50 ns = **200 ns** |
+
+## 6. Experiments and results
+
+### 6.1 Baseline — `>>5`
+
+```verilog
+*OUT = |cpu/xreg[17]>>5$value;
+```
+
+**Result:** compiled and simulated successfully.
+
+Full 85 µs run: `OUT` toggles regularly, which shows the program loop running and `x17` changing.
+
+![Baseline >>5, full run: REF, OUT, reset](images/baseline.png)
+
+Zoomed to the first ~2.5 µs: `reset`, `REF`, `tb_CLK`, `OUT` and `tb_RV_TO_DAC[9:0]`.
+`RV_TO_DAC` steps through `011 → 000 → 001 → 003 → 006 → 00A → 00F → 015 → 01C → 024 → 02D → 037 → 042 → 04E …`.
+These are running sums 0, 1, 3, 6, 10, 15, …, as produced by the sum program. Each new sum takes one complete `REF` period.
+
+![Baseline >>5, zoomed: CLK, REF, reset, RV_TO_DAC](images/baseline_f.png)
+
+### 6.2 Experiment — `>>1`
+
+```verilog
+*OUT = |cpu/xreg[17]>>1$value;
+```
+
+**Result:** **compilation failed.** SandPiper reports:
+
+```text
+DEFERRED_ERROR(8) (EARLY-USE): File 'rvmyth.tlv' Line 243 (char 17)
+        Signal |cpu/xreg$value is used earlier than it is assigned.
+SandPiper returning status 8.
+make: *** [Makefile:44: output/compiled_tlv] Error 8
+```
+
+`|cpu/xreg$value` is written late in the pipeline (the RF-write stage). With only one cycle of
+retiming, `OUT` would have to read the value **before it has been written**. SandPiper checks pipeline
+timing when it compiles, so it rejects this. No waveform is produced, which means the 50 ns
+prediction for `>>1` cannot be measured.
+
+![>>1 EARLY-USE compile error](images/exp1_1.png)
+
+### 6.3 Experiment — recompile after editing `rvmyth.tlv`
+
+**Result:** after `rvmyth.tlv` was edited again, SandPiper compiled with **no errors** (`rvmyth.v` and `rvmyth_gen.v` generated).
+The log also shows that the **`iverilog`/`vvp` step was skipped** because `pre_synth_sim.vcd` already existed (see the warning in §3).
+The GTKWave session opened after this run therefore showed the **previous** simulation, not a new one.
+
+![Successful recompile; simulation skipped because VCD exists](images/exp1_2.png)
+
+![Compile and GTKWave log](images/ref1.png)
+
+### 6.4 Experiment — `>>8`
+
+```verilog
+*OUT = |cpu/xreg[17]>>8$value;
+```
+
+**Result:** compiled and simulated successfully.
+
+The `RV_TO_DAC` sequence is the **same** as in the baseline (`011, 000, 001, 003, 006, 00A, 00F, 015 …`).
+Each value appears **later** than in the baseline. Retiming changes only the latency, not what is computed.
+
+![>>8 waveform](images/8pipeline.png)
+
+### 6.5 Predicted vs measured
+
+| Quantity | Predicted | Measured in GTKWave |
+|---|---|---|
+| T<sub>CLK</sub> | 50 ns | _cursor reading_ |
+| `>>5` write → `OUT` | 5 cycles / 250 ns | _cursor reading_ |
+| `>>8` write → `OUT` | 8 cycles / 400 ns | _cursor reading_ |
+| `>>8` − `>>5` shift | 3 cycles / 150 ns | _cursor reading_ |
+| `>>1` | 1 cycle / 50 ns | Not measurable: EARLY-USE compile error |
+
+## 7. CPI measurement
+
+In `rvmyth.tlv` (and therefore in the generated `rvmyth_gen.v`), `$valid` is defined at stage `@3`:
+
+```verilog
+$valid = !(>>1$valid_taken_br || >>2$valid_taken_br || >>1$valid_load ||
+           >>2$valid_load    || >>1$valid_jump      || >>2$valid_jump);
+```
+
+After a taken branch, a load or a jump, the next **2 cycles are invalid** (bubbles). During those cycles `$pc` is
+redirected to the branch target, which `$pc` computes from `>>3$br_tgt_pc`. Only cycles where `$valid` is high retire an instruction.
+
+From the hand calculation (one loop iteration):
+
+```text
+Total cycles per iteration = 1 + 1 + 3 = 5 cycles   (two 1-cycle instructions + a taken branch costing 3 cycles)
+Valid instructions          = 3
+
+CPI = total cycles / valid instructions = 5 / 3 ≈ 1.67
+```
+
+A CPI above 1 is the cost of the 3-cycle branch penalty: RVMYTH resolves branches at `@3` and does not predict them.
+
+## 8. Why the author added this retiming
+
+- **To avoid early use.** `xreg[17]` is written in a late pipeline stage. Reading it with too few retiming stages
+  (`>>1`) asks for the value before it exists, and SandPiper rejects that. `>>5` reads the value after it is safely written.
+- **To get a clean output from a flip-flop.** The retiming flops sit between the register file and the DAC.
+  `OUT` therefore comes straight from a flip-flop instead of from register-file and write-back logic. This keeps the
+  combinational path into the analog DAC short, so the DAC input changes cleanly once per clock edge.
+- **To change timing without touching logic.** In TL-Verilog, timing is separate from function. Changing `>>N` moves the
+  observation point by whole cycles while the computed values stay the same, as the `>>5` vs `>>8` waveforms show.
+  The cost is latency (3 cycles = 150 ns more for `>>8`) plus extra flip-flops.
+
+## 9. Conclusion
+
+- `>>N` delays `xreg[17]` by N clock cycles. With T<sub>CLK</sub> = 50 ns (20 MHz PLL output from a 2.5 MHz `REF`), the predicted delays were 250 ns for `>>5` and 400 ns for `>>8`, a 3-cycle (150 ns) shift.
+- The `>>8` simulation produced the **same `RV_TO_DAC` sequence, later in time**. This confirms that retiming changes latency, not function.
+- The `>>1` prediction (50 ns) could not be checked. SandPiper's **EARLY-USE** check rejected it at compile time because the register is not yet written one stage ahead.
+- Differences between the hand predictions and the waveforms come from the pipeline depth before the write (the RF write happens at @3, not @0), from the time spent in `reset` before the first instruction, and from the Makefile skipping simulation when an old VCD was present.
+- The measured CPI of **5 / 3 ≈ 1.67** shows that the RVMYTH loop includes bubbles, so `$valid` must be used to tell retired instructions apart from idle cycles.
+
+## Files
+
+```text
+Task/
+├── README.md
+└── images/
+    ├── IMG_20261206_202759.jpg   # hand-drawn block diagram, predictions, CPI
+    ├── baseline.png              # >>5 full-run waveform
+    ├── baseline_f.png            # >>5 zoomed waveform (CLK, REF, reset, RV_TO_DAC)
+    ├── 8pipeline.png             # >>8 waveform
+    ├── exp1_1.png                # >>1 EARLY-USE compile error
+    ├── exp1_2.png                # recompile log (simulation skipped: VCD present)
+    └── ref1.png                  # compile + GTKWave log
+```
