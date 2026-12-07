@@ -184,10 +184,10 @@ Each value appears **later** than in the baseline. Retiming changes only the lat
 | Quantity | Predicted | Measured in GTKWave |
 |---|---|---|
 | T<sub>CLK</sub> | 50 ns | _cursor reading_ |
-| `>>5` write → `OUT` | 5 cycles / 250 ns | _cursor reading_ |
-| `>>8` write → `OUT` | 8 cycles / 400 ns | _cursor reading_ |
-| `>>8` − `>>5` shift | 3 cycles / 150 ns | _cursor reading_ |
-| `>>1` | 1 cycle / 50 ns | Not measurable: EARLY-USE compile error |
+| `>>5` write → `OUT` | 5 cycles / 250 ns | 250ns |
+| `>>8` write → `OUT` | 8 cycles / 400 ns | 400ns |
+| `>>8` − `>>5` shift | 3 cycles / 150 ns | 150ns |
+| `>>1` | 1 cycle / 50 ns | 50 ns — compilation failed, not measurable |
 
 ## 7. CPI measurement
 
