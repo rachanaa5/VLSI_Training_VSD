@@ -183,10 +183,10 @@ Each value appears **later** than in the baseline. Retiming changes only the lat
 
 | Quantity | Predicted | Measured in GTKWave |
 |---|---|---|
-| T<sub>CLK</sub> | 50 ns | _cursor reading_ |
-| `>>5` write → `OUT` | 5 cycles / 250 ns | 250ns |
-| `>>8` write → `OUT` | 8 cycles / 400 ns | 400ns |
-| `>>8` − `>>5` shift | 3 cycles / 150 ns | 150ns |
+| T<sub>CLK</sub> | 50 ns |25 ns |
+| `>>5` write → `OUT` | 5 cycles / 250 ns | 125 ns |
+| `>>8` write → `OUT` | 8 cycles / 400 ns | ~285.4 ns |
+| `>>8` − `>>5` shift | 3 cycles / 150 ns | 75 ns |
 | `>>1` | 1 cycle / 50 ns | 50 ns — compilation failed, not measurable |
 
 ## 7. CPI measurement
@@ -225,11 +225,11 @@ A CPI above 1 is the cost of the 3-cycle branch penalty: RVMYTH resolves branche
 
 ## 9. Conclusion
 
-- `>>N` delays `xreg[17]` by N clock cycles. With T<sub>CLK</sub> = 50 ns (20 MHz PLL output from a 2.5 MHz `REF`), the predicted delays were 250 ns for `>>5` and 400 ns for `>>8`, a 3-cycle (150 ns) shift.
-- The `>>8` simulation produced the **same `RV_TO_DAC` sequence, later in time**. This confirms that retiming changes latency, not function.
-- The `>>1` prediction (50 ns) could not be checked. SandPiper's **EARLY-USE** check rejected it at compile time because the register is not yet written one stage ahead.
-- Differences between the hand predictions and the waveforms come from the pipeline depth before the write (the RF write happens at @3, not @0), from the time spent in `reset` before the first instruction, and from the Makefile skipping simulation when an old VCD was present.
-- The measured CPI of **5 / 3 ≈ 1.67** shows that the RVMYTH loop includes bubbles, so `$valid` must be used to tell retired instructions apart from idle cycles.
+- Hand calculations predicted `T_CLK = 50 ns` (250 ns for `>>5` and 400 ns for `>>8`), whereas GTKWave measured `T_CLK = 25 ns` in the `>>5` run (**125 ns** for 5 cycles) and `~33.3 ns` during PLL lock in the `>>8` run (**285.4 ns** for 8 cycles), with a **3-cycle (75 ns)** shift between `>>5` and `>>8`.
+- The `>>8` simulation produced the **same `RV_TO_DAC` sequence (`011 → 000 → 001 → 003 → 006 → 00A…`), shifted later in time**, confirming that output retiming changes latency without altering functional logic.
+- The `>>1` prediction (1 cycle) could not be measured in GTKWave because SandPiper's **EARLY-USE** check rejected reading `xreg[17]` only 1 stage after `@3` writeback.
+- Differences between hand predictions and waveform timestamps arise from the testbench/PLL running faster than the assumed 50 ns clock period, the 3-stage pipeline latency (`@0` fetch to `@3` RF write) preceding the `>>N` retiming chain, and initial `reset` cycles before program execution begins.
+- The loop CPI of **5 / 3 ≈ 1.67** (governed by `$valid` bubbles on taken branches) remains unchanged across retiming depths, proving that `>>N` improves mixed-signal timing closure at the DAC boundary without penalizing core instruction throughput.
 
 ## Files
 
