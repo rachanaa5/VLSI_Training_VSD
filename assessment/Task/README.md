@@ -183,14 +183,24 @@ Each value appears **later** than in the baseline. Retiming changes only the lat
 ![>>8 waveform](images/8pipeline.png)
 
 ### 6.5 Predicted vs measured
+**Cursor measurements after PLL lock (`Base: 387.5 ns`):**
 
+* **1 cycle (`T_CLK`):** `B+35416 ps` = **35.42 ns** (`35416 ÷ 1000`)
+  ![1 cycle cursor measurement (T_CLK = 35.42 ns)](images/1cycle_8.png)
+
+* **5 cycles (`>>5` write → `OUT`):** `B+177080 ps` = **177.08 ns** (`177080 ÷ 1000`)
+  ![5 cycles cursor measurement (>>5 = 177.08 ns)](images/5cycle_2.png)
+
+* **8 cycles (`>>8` write → `OUT`):** `B+283700 ps` = **283.70 ns** (`283700 ÷ 1000`)
+  ![8 cycles cursor measurement (>>8 = 283.70 ns)](images/8cycle_2.png)
+  
 | Quantity | Predicted | Measured in GTKWave |
 |---|---|---|
-| T<sub>CLK</sub> | 283.33 ns (3.53 MHz) |25 ns |
-| `>>5` write → `OUT` | 5 cycles / 177.1 ns | 125 ns |
-| `>>8` write → `OUT` | 8 cycles / 283.3 ns | ~285.4 ns |
-| `>>8` − `>>5` shift | 3 cycles / 106.25 ns | 75 ns |
-| `>>1` | 1 cycle / 35.42 ns | compilation failed, not measurable |
+| T<sub>CLK</sub> | 35.42 ns (28.24 MHz) | 35.416 ns |
+| `>>5` write → `OUT` | 5 cycles / 177.1 ns | 177.08 ns |
+| `>>8` write → `OUT` | 8 cycles / 283.3 ns | 283.70 ns |
+| `>>8` − `>>5` shift | 3 cycles / 106.25 ns | 106.62 ns |
+| `>>1` | 1 cycle / 35.42 ns | Not measurable - compilation failed|
 
 ## 7. CPI measurement
 
@@ -224,15 +234,16 @@ A CPI above 1 is the cost of the 3-cycle branch penalty: RVMYTH resolves branche
   combinational path into the analog DAC short, so the DAC input changes cleanly once per clock edge.
 - **To change timing without touching logic.** In TL-Verilog, timing is separate from function. Changing `>>N` moves the
   observation point by whole cycles while the computed values stay the same, as the `>>5` vs `>>8` waveforms show.
-  The cost is latency (3 cycles = 150 ns more for `>>8`) plus extra flip-flops.
+  The cost is latency (3 cycles = 106.62 ns more for `>>8`) plus extra flip-flops.
 
 ## 9. Conclusion
 
-- Hand calculations predicted `T_CLK = 50 ns` (250 ns for `>>5` and 400 ns for `>>8`), whereas GTKWave measured `T_CLK = 25 ns` in the `>>5` run (**125 ns** for 5 cycles) and `~33.3 ns` during PLL lock in the `>>8` run (**285.4 ns** for 8 cycles), with a **3-cycle (75 ns)** shift between `>>5` and `>>8`.
-- The `>>8` simulation produced the **same `RV_TO_DAC` sequence (`011 → 000 → 001 → 003 → 006 → 00A…`), shifted later in time**, confirming that output retiming changes latency without altering functional logic.
-- The `>>1` prediction (1 cycle) could not be measured in GTKWave because SandPiper's **EARLY-USE** check rejected reading `xreg[17]` only 1 stage after `@3` writeback.
-- Differences between hand predictions and waveform timestamps arise from the testbench/PLL running faster than the assumed 50 ns clock period, the 3-stage pipeline latency (`@0` fetch to `@3` RF write) preceding the `>>N` retiming chain, and initial `reset` cycles before program execution begins.
-- The loop CPI of **5 / 3 ≈ 1.67** (governed by `$valid` bubbles on taken branches) remains unchanged across retiming depths, proving that `>>8` improves mixed-signal timing closure at the DAC boundary without penalizing core instruction throughput.
+- Deriving the clock from `testbench.v` (`141.665 ns` half-period) gives `T_REF = 283.33 ns` (`3.53 MHz`) and `T_CLK = 35.42 ns` (`28.24 MHz`). Measuring in GTKWave after PLL lock (`Base: 387.5 ns`) confirms **`35.416 ns`** for `T_CLK`, **`177.08 ns`** (`5 × T_CLK`) for `>>5`, **`283.70 ns`** (`8 × T_CLK`) for `>>8`, and a **`106.62 ns`** (`3 × T_CLK`) shift between `>>5` and `>>8`.
+- Earlier `25 ns` and `33.3 ns` readings during the first `400 ns` (`xxx → 011`) reflected `avsdpll` start-up settling before frequency lock.
+- The `>>8` simulation produced the **same `RV_TO_DAC` sequence (`011 → 000 → 001 → 003 → 006 → 00A…`), shifted later in time by 3 cycles (`106.62 ns`)**, confirming that output retiming changes latency without altering functional logic.
+- The `>>1` case could not be measured because SandPiper's **EARLY-USE** check rejected reading `xreg[17]` before `@3` writeback (with `>>4` being the smallest valid retiming depth).
+- Differences between initial hand estimates and waveform timestamps came from assuming `T_REF = 400 ns` instead of `283.33 ns`, measuring during early PLL start-up, and the 3-stage pipeline latency (`@0` fetch to `@3` RF write) plus `reset` cycles before loop execution.
+- Counting `$valid` cycles over a 100-clock GTKWave window after `1 µs` gives **60 valid instructions / 100 cycles = CPI 1.67**, confirming that branch bubbles at `@3` govern throughput and remain unchanged across retiming depths.
 
 ## Files
 
