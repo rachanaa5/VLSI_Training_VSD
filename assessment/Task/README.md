@@ -92,27 +92,27 @@ gtkwave output/pre_synth_sim/pre_synth_sim.vcd
 
 | Signal | Period | Frequency |
 |---|---|---|
-| `REF` | T<sub>REF</sub> = 400 ns | f = 1 / 400 ns = **2.5 MHz** |
-| `tb_CLK` (PLL output, ×8) | T<sub>CLK</sub> = 400 ns / 8 = **50 ns** | f = 1 / 50 ns = **20 MHz** |
+| `REF` | T<sub>REF</sub> = 2 × 141.665 ns = **283.33 ns** | f = 1 / 283.33 ns ≈ **3.53 MHz** |
+| `tb_CLK` (PLL output, ×8) | T<sub>CLK</sub> = 283.33 ns / 8 = **35.42 ns** | f = 1 / 35.42 ns ≈ **28.24 MHz** |
 
 ### Delay from register write to `OUT` change
 
 ```text
-Δt = N × T_CLK = N × 50 ns
+Δt = N × T_CLK = N × 35.42 ns
 ```
 
 | Case | Δ cycles | Δ time |
 |---|---|---|
-| `>>1` | 1 | 1 × 50 ns = **50 ns** |
-| `>>5` | 5 | 5 × 50 ns = **250 ns** |
-| `>>8` | 8 | 8 × 50 ns = **400 ns** |
+| `>>1` | 1 | 1 × 35.42 ns = ***35.42 ns** |
+| `>>5` | 5 | 5 × 35.42 ns = **177.10 ns** |
+| `>>8` | 8 | 8 × 35.42 ns = **283.33 ns** |
 
 ### Relative shifts
 
 | Comparison | Δ cycles | Δ time |
 |---|---|---|
-| `>>8` vs `>>5` | 8 − 5 = 3 | 3 × 50 ns = **150 ns** |
-| `>>5` vs `>>1` | 5 − 1 = 4 | 4 × 50 ns = **200 ns** |
+| `>>8` vs `>>5` | 8 − 5 = 3 | 3 × 35.42 ns ≈ **106.25 ns** |
+| `>>5` vs `>>1` | 5 − 1 = 4 | 4 × 35.42 ns ≈ **141.67 ns** |
 
 ## 6. Experiments and results
 
@@ -130,7 +130,10 @@ Full 85 µs run: `OUT` toggles regularly, which shows the program loop running a
 
 Zoomed to the first ~2.5 µs: `reset`, `REF`, `tb_CLK`, `OUT` and `tb_RV_TO_DAC[9:0]`.
 `RV_TO_DAC` steps through `011 → 000 → 001 → 003 → 006 → 00A → 00F → 015 → 01C → 024 → 02D → 037 → 042 → 04E …`.
-These are running sums 0, 1, 3, 6, 10, 15, …, as produced by the sum program. Each new sum takes one complete `REF` period.
+
+During the first ~400 ns `(xxx → 011)`, `avsdpll` is still in start-up frequency settling (where transient clock periods of `25 ns` and `33.3 ns` appear before locking).
+ 
+Once the PLL locks (after `1 µs`), `T_CLK` stabilizes at 35.42 ns, and each new sum step on `RV_TO_DAC[9:0] `updates every ~177 ns (`5 × T_CLK` = 5 clock cycles), matching the 5-cycle loop duration.
 
 ![Baseline >>5, zoomed: CLK, REF, reset, RV_TO_DAC](images/baseline_f.png)
 
@@ -183,11 +186,11 @@ Each value appears **later** than in the baseline. Retiming changes only the lat
 
 | Quantity | Predicted | Measured in GTKWave |
 |---|---|---|
-| T<sub>CLK</sub> | 50 ns |25 ns |
-| `>>5` write → `OUT` | 5 cycles / 250 ns | 125 ns |
-| `>>8` write → `OUT` | 8 cycles / 400 ns | ~285.4 ns |
-| `>>8` − `>>5` shift | 3 cycles / 150 ns | 75 ns |
-| `>>1` | 1 cycle / 50 ns | 50 ns — compilation failed, not measurable |
+| T<sub>CLK</sub> | 283.33 ns (3.53 MHz) |25 ns |
+| `>>5` write → `OUT` | 5 cycles / 177.1 ns | 125 ns |
+| `>>8` write → `OUT` | 8 cycles / 283.3 ns | ~285.4 ns |
+| `>>8` − `>>5` shift | 3 cycles / 106.25 ns | 75 ns |
+| `>>1` | 1 cycle / 35.42 ns | compilation failed, not measurable |
 
 ## 7. CPI measurement
 
@@ -229,7 +232,7 @@ A CPI above 1 is the cost of the 3-cycle branch penalty: RVMYTH resolves branche
 - The `>>8` simulation produced the **same `RV_TO_DAC` sequence (`011 → 000 → 001 → 003 → 006 → 00A…`), shifted later in time**, confirming that output retiming changes latency without altering functional logic.
 - The `>>1` prediction (1 cycle) could not be measured in GTKWave because SandPiper's **EARLY-USE** check rejected reading `xreg[17]` only 1 stage after `@3` writeback.
 - Differences between hand predictions and waveform timestamps arise from the testbench/PLL running faster than the assumed 50 ns clock period, the 3-stage pipeline latency (`@0` fetch to `@3` RF write) preceding the `>>N` retiming chain, and initial `reset` cycles before program execution begins.
-- The loop CPI of **5 / 3 ≈ 1.67** (governed by `$valid` bubbles on taken branches) remains unchanged across retiming depths, proving that `>>N` improves mixed-signal timing closure at the DAC boundary without penalizing core instruction throughput.
+- The loop CPI of **5 / 3 ≈ 1.67** (governed by `$valid` bubbles on taken branches) remains unchanged across retiming depths, proving that `>>8` improves mixed-signal timing closure at the DAC boundary without penalizing core instruction throughput.
 
 ## Files
 
