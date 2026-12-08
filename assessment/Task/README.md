@@ -189,10 +189,10 @@ Each value appears **later** than in the baseline. Retiming changes only the lat
   ![1 cycle cursor measurement (T_CLK = 35.42 ns)](images/1cycle_8.png)
 
 * **5 cycles (`>>5` write → `OUT`):** `B+177080 ps` = **177.08 ns** (`177080 ÷ 1000`)
-  ![5 cycles cursor measurement (>>5 = 177.08 ns)](images/5cycle_2.png)
+  ![5 cycles cursor measurement (>>5 = 177.08 ns)](images/5cycle.png)
 
 * **8 cycles (`>>8` write → `OUT`):** `B+283700 ps` = **283.70 ns** (`283700 ÷ 1000`)
-  ![8 cycles cursor measurement (>>8 = 283.70 ns)](images/8cycle_2.png)
+  ![8 cycles cursor measurement (>>8 = 283.70 ns)](images/8cycle.png)
   
 | Quantity | Predicted | Measured in GTKWave |
 |---|---|---|
@@ -210,7 +210,9 @@ In `rvmyth.tlv` (and therefore in the generated `rvmyth_gen.v`), `$valid` is def
 $valid = !(>>1$valid_taken_br || >>2$valid_taken_br || >>1$valid_load ||
            >>2$valid_load    || >>1$valid_jump      || >>2$valid_jump);
 ```
-
+* **1 loop iteration (`3964.52 ns` → `4141.60 ns`):** `B+177080 ps` = **177.08 ns** (`5` `tb_CLK` cycles: `3` valid cycles + `2` bubble cycles → `CPI = 5 / 3 ≈ 1.67`)
+  ![CPI waveform measurement showing tb_CLK, tb_pc, and tb_valid](images/cpi.png)
+  
 After a taken branch, a load or a jump, the next **2 cycles are invalid** (bubbles). During those cycles `$pc` is
 redirected to the branch target, which `$pc` computes from `>>3$br_tgt_pc`. Only cycles where `$valid` is high retire an instruction.
 
