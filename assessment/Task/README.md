@@ -80,11 +80,10 @@ gtkwave output/pre_synth_sim/pre_synth_sim.vcd
 
 ## 4. Hand-drawn block diagram and calculations
 
-![Hand-drawn notes: clock calculation, retiming delays, CPI and block diagram](images/IMG_20261206_202759.jpg)
+![Hand-drawn notes: clock calculation, retiming delays, CPI and block diagram](images/hw1.jpg)
+![Hand-drawn notes: clock calculation, retiming delays, CPI and block diagram](images/hw2.jpg)
 
-**Left page:** clock period and frequency, and the predicted retiming delays for `>>1`, `>>5` and `>>8`.
-**Right page:** the relative shifts between cases, the CPI calculation, and the block diagram:
-`REF → PLL → CLK → RVMYTH pipeline (@0 PC → @1 Decode → @2 Reg-file read → @3 RF write) → >>1 / >>5 / >>8 flip-flop chains → DAC → OUT`.
+
 
 ## 5. Predictions (made before simulating)
 
