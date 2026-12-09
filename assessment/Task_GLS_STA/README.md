@@ -16,8 +16,11 @@ Synthesize `VSDBabySoC` using Yosys (`tt_025C_1v80` Sky130 standard-cell library
 ---
 
 ## Hand-Drawn GLS + STA Flow & Step 3 Predictions
-![GLS + STA Flow Diagram and Step 3 Predictions](handwritten/hw1.jpng)
-![GLS + STA Flow Diagram and Step 3 Predictions](handwritten/hw2.jpng)
+### GLS + STA Flow Diagram
+![GLS + STA Flow Diagram](handwritten/hw1.jpg)
+
+### Step 3 — Handwritten Slack Predictions & Corner Sketch
+![Step 3 Handwritten Predictions](handwritten/hw2.jpg)
 
 ### Flow Summary
 - **VSDBabySoC RTL & Pre-Synthesis Simulation:** Simulated the RTL design with Icarus Verilog (`iverilog`) to generate `waveforms/pre_synth_sim.vcd`.
@@ -106,7 +109,8 @@ Full automated sweep results are stored in [`reports/multicorner_results.csv`](r
 ![Focus Corner Setup and Hold Report](waveforms/Screenshot%202026-12-08%20204006.jpng)
 
 ### Hand-Drawn Worst Setup & Hold Paths
-![Handwritten Timing Path Analysis](handwritten/hw3.png)
+## Step 6 — Conceptual Analysis
+![Step 6 Handwritten Answer](handwritten/hw3.jpg)
 
 - **Worst Setup Path (`-8.3235 ns`, VIOLATED):**
   - **Startpoint:** `_10392_` (`sky130_fd_sc_hd__dfxtp_1`)
