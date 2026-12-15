@@ -44,7 +44,32 @@ Synthesize `VSDBabySoC` using Yosys (`tt_025C_1v80` Sky130 standard-cell library
 | **`tb_RV_TO_DAC[9:0]`** | `0x0FD` (`11111101` / `253`) | `0x0FD` (`11111101` / `253`) | **Match** |
 | **`OUT`** | `0` | `0` | **Match** |
 
-- **Startup & Reset Behavior:** At the start of simulation (`t = 0` to `reset` de-assertion), sequential elements in the gate-level netlist initialize to unknown (`X`) states until `reset` initializes all flip-flops and the behavioral PLL stabilizes, after which RTL and GLS digital outputs (`tb_RV_TO_DAC[9:0]`) and DAC output (`OUT`) track identically through the `63.98 µs` checkpoint.
+### Startup Behavior: RTL vs Gate-Level Simulation
+
+The VCD files use a timescale of 1 ps. At simulation
+start, `tb_RV_TO_DAC[9:0]` is initially unknown (`X`)
+in both simulations.
+
+The first fully defined binary value is observed at:
+
+| Simulation | First defined time |
+|---|---:|
+| Pre-synthesis RTL | 162.5 ns |
+| Post-synthesis GLS | 163.5 ns |
+
+The gate-level output becomes fully defined 1.0 ns
+later than the RTL output. This difference is consistent
+with the propagation and initialization behavior of the
+synthesized standard-cell implementation.
+
+At the assigned checkpoint of 63.98 us, the uploaded
+waveform comparison shows:
+
+- RV_TO_DAC[9:0] = 0x0FD in both simulations.
+- OUT = 0 in both simulations.
+
+Therefore, the startup difference does not indicate a
+mismatch at the assigned checkpoint.
 
 ---
 
@@ -106,7 +131,7 @@ Full automated sweep results are stored in [`reports/multicorner_results.csv`](r
 ## Step 5 — Focus-Corner Deep Dive (`ss_100C_1v60`)
 
 ### OpenSTA Path Report Snapshot
-![Focus Corner Setup and Hold Report](waveforms/Screenshot%202026-12-08%20204006.jpng)
+![Focus Corner Setup and Hold Report](waveforms/Screenshot%202026-12-08%20204006.png)
 
 ### Hand-Drawn Worst Setup & Hold Paths
 ## Step 6 — Conceptual Analysis
